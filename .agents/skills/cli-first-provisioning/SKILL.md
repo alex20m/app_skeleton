@@ -239,7 +239,8 @@ it by hanging rather than by failing.
 
 ```bash
 npx vercel link --yes --project <name>          # or --team <slug> --project <name>
-npx vercel env add MY_SECRET production,preview,development
+npx vercel env add MY_SECRET production,preview --sensitive   # a credential: write-only
+npx vercel env add MY_SETTING production,preview,development     # config: readable
 npx vercel env pull .env.local                  # development values, gitignored
 npx vercel deploy                               # a one-off preview, by hand
 ```
@@ -264,6 +265,33 @@ npx vercel deploy                               # a one-off preview, by hand
   Adding one and not redeploying is the single most common "I set it and it
   did not work". Anything `NEXT_PUBLIC_*` is inlined into the bundle, so it is
   doubly true there.
+- **Store every credential as a Secret (`--sensitive`, API `"type":
+  "sensitive"`), not as Config (`"encrypted"`).** Config values stay readable in
+  the dashboard and through the API. Vercel lists each one that looks like a
+  credential as a warning. In the API, the variable carries
+  `securityIssues: ["readable-secret"]`, so you can audit from the CLI instead of
+  counting warnings:
+  `GET /v10/projects/<id>/env` and filter on `securityIssues`. Three things
+  shape the fix:
+  - **A Config variable cannot be switched to a Secret in place.** Read the value
+    (`GET /v1/projects/<id>/env/<envId>`, piped and never printed), delete the
+    variable, then re-create it with `"type": "sensitive"`. Keep the old value
+    when rotating it costs something, such as a cookie-signing key whose change
+    signs everyone out. Rotate it when the readable value may already have leaked.
+  - **`vercel env pull` cannot read a Secret back.** A Secret that also targets
+    Development leaves local development without the value. Give it
+    Production and Preview only. Keep a local-only value in
+    `.env.development.local`, which Next loads in `next dev` and `env pull`
+    never overwrites. Gitignore `.env*.local`.
+  - **Variables created by a Marketplace integration** (e.g. Neon; the API shows
+    `contentHint.type: "integration-store-secret"`) cannot be changed from the
+    variable list at all. Vercel's documented route is to disconnect the
+    resource from every project, rotate its credentials, reconnect it with
+    Development *deselected* and Sensitive enabled in the connection's advanced
+    options (a connection that includes Development cannot be Sensitive), then
+    redeploy. That changes production credentials, so it is an
+    owner-approved, planned change, never a side effect. As of Vercel's docs of
+    2026-08, this was not verified end to end from the CLI.
 - `vercel project protection` toggles deployment protection from the CLI.
   Worth knowing because protection on preview deployments is what makes a
   post-deploy health check fail with an authentication page instead of your

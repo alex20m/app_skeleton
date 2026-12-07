@@ -110,12 +110,17 @@ npx neonctl neon-auth status --project-id <id> --output json   # read names back
 npx neonctl neon-auth domain add https://<your-app-url> --project-id <id>
 
 npx vercel env add NEON_AUTH_BASE_URL production,preview,development --value "<base url>" --yes
-npx vercel env add NEON_AUTH_COOKIE_SECRET production,preview,development --value "$(openssl rand -base64 32)" --yes
+npx vercel env add NEON_AUTH_COOKIE_SECRET production,preview --value "$(openssl rand -base64 32)" --sensitive --yes
+echo "NEON_AUTH_COOKIE_SECRET=$(openssl rand -base64 32)" >> .env.development.local
 ```
 
 Environments are **comma-separated**; with spaces, the CLI (`vercel@62.2.0`)
 takes the second word as a git branch. `NEON_AUTH_COOKIE_SECRET` is yours to
-generate, and **at least 32 characters** or the SDK throws.
+generate, and **at least 32 characters** or the SDK throws. Store it as a
+**Secret** (`--sensitive`): Vercel flags a credential stored as readable Config.
+`vercel env pull` cannot read a Secret back, so local development keeps its own
+value in `.env.development.local`. Next loads that file in `next dev`, and a
+pull never overwrites it.
 
 There is nothing to switch on in code: `defaultAuth` in `lib/auth.ts` uses Neon
 Auth as soon as both variables exist and loads the SDK only then. Do not move
